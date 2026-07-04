@@ -1,0 +1,168 @@
+// Awardsvote-psychology — Prisma schema
+// Source of truth: /product PRD section 13 (Database / Data Model).
+// Multi-event database model with ONE public-active event at a time
+// (Event.isPublicActive). Amounts are whole Naira (Int).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EventStatus {
+  DRAFT
+  LIVE
+  CLOSED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum PaymentProvider {
+  FLUTTERWAVE
+}
+
+// Fixed, configurable voter field keys (PRD 10.6). NOT a custom form builder.
+enum FormFieldKey {
+  fullName
+  phone
+  email
+  department
+  level
+  matricNumber
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Event {
+  id                          String      @id @default(cuid())
+  title                       String
+  subtitle                    String?
+  description                 String?
+  bannerImageUrl              String?
+  votePrice                   Int // whole Naira per vote
+  status                      EventStatus @default(DRAFT)
+  // The public site shows exactly ONE event at a time. At most one Event row may
+  // have isPublicActive = true; this invariant is enforced transactionally in the
+  // server layer (see setPublicActiveEvent in server/event/queries.ts). It is not
+  // a DB partial-unique index on purpose — that would read as Prisma drift and
+  // risk a future `migrate dev` reset of production data.
+  isPublicActive              Boolean     @default(false)
+  showLeaderboardDuringVoting Boolean     @default(false)
+  showResultsAfterClose       Boolean     @default(true)
+  startAt                     DateTime?
+  endAt                       DateTime?
+  createdAt                   DateTime    @default(now())
+  updatedAt                   DateTime    @updatedAt
+
+  categories   Category[]
+  candidates   Candidate[]
+  formFields   FormFieldConfig[]
+  transactions VoteTransaction[]
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  eventId     String
+  name        String
+  slug        String
+  description String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  event        Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  candidates   Candidate[]
+  transactions VoteTransaction[]
+
+  @@unique([eventId, slug]) // slug unique within the event (PRD 10.4)
+  @@index([eventId])
+}
+
+model Candidate {
+  id         String   @id @default(cuid())
+  eventId    String
+  categoryId String
+  fullName   String
+  photoUrl   String?
+  level      String?
+  programme  String?
+  bio        String?
+  isActive   Boolean  @default(true)
+  totalVotes Int      @default(0) // denormalized for query-friendly leaderboards
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  event        Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  category     Category          @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  transactions VoteTransaction[]
+
+  @@index([eventId])
+  @@index([categoryId])
+}
+
+model FormFieldConfig {
+  id         String       @id @default(cuid())
+  eventId    String
+  fieldKey   FormFieldKey
+  isVisible  Boolean      @default(true)
+  isRequired Boolean      @default(false)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, fieldKey])
+  @@index([eventId])
+}
+
+model VoteTransaction {
+  id          String @id @default(cuid())
+  eventId     String
+  categoryId  String
+  candidateId String
+
+  // Voter fields — captured according to FormFieldConfig at vote time.
+  voterFullName     String?
+  voterPhone        String?
+  voterEmail        String?
+  voterDepartment   String?
+  voterLevel        String?
+  voterMatricNumber String?
+
+  // Payment / vote fields
+  voteCount        Int
+  votePrice        Int // snapshot of Event.votePrice at creation
+  amountPaid       Int // voteCount * votePrice (whole Naira)
+  paymentProvider  PaymentProvider @default(FLUTTERWAVE)
+  paymentReference String          @unique // our tx_ref; also idempotency key
+  paymentStatus    PaymentStatus   @default(PENDING)
+  paidAt           DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  event     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  // Restrict so financial records are never silently deleted with a candidate/category.
+  category  Category  @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  candidate Candidate @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+
+  @@index([eventId])
+  @@index([candidateId])
+  @@index([categoryId])
+  @@index([paymentStatus])
+}
