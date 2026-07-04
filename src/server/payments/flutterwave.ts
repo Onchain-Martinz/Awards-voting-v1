@@ -21,6 +21,13 @@ export interface InitializePaymentParams {
   customer: { email: string; name?: string; phonenumber?: string };
   title: string;
   description?: string;
+  /**
+   * Flutterwave `payment_options` string. We lead with bank transfer for
+   * Nigerian voters (cards scare people off). Defaults to "banktransfer" so the
+   * hosted checkout opens straight into the transfer flow; pass "card" for the
+   * secondary card path.
+   */
+  paymentOptions?: string;
 }
 
 /**
@@ -43,6 +50,9 @@ export async function initializePayment(
       amount: params.amount,
       currency: FLW_CURRENCY,
       redirect_url: params.redirectUrl,
+      // Bank-transfer-first: the hosted checkout opens straight into the chosen
+      // method instead of Flutterwave's card-first default.
+      payment_options: params.paymentOptions ?? "banktransfer",
       customer: params.customer,
       customizations: {
         title: params.title,

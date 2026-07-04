@@ -9,7 +9,12 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  // Runtime (Prisma Client): the POOLED Neon connection (host has "-pooler").
+  url       = env("DATABASE_URL")
+  // Prisma CLI (migrate / db push / introspect): the DIRECT/unpooled Neon
+  // connection (host WITHOUT "-pooler"). Migrations must not run through
+  // PgBouncer. Only read by the CLI — the app runtime never needs DIRECT_URL.
+  directUrl = env("DIRECT_URL")
 }
 
 enum EventStatus {

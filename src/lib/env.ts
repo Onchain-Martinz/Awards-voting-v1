@@ -1,6 +1,14 @@
 // Centralized env access. Values are read lazily so the app can build without
 // secrets present; runtime helpers throw clear errors only when a secret is
 // actually needed (e.g. during a payment).
+//
+// Database env contract (read by Prisma via prisma/schema.prisma, not here):
+//   DATABASE_URL — POOLED Neon URL ("-pooler" in host). The app RUNTIME uses
+//     this; it is the only DB var the deployed app needs.
+//   DIRECT_URL   — DIRECT/unpooled Neon URL (no "-pooler"). Prisma CLI uses this
+//     for migrate/seed only; the running app never reads it.
+// The DB must be migrated + seeded before first request — see `npm run db:init`
+// and the README "Database & deployment (Neon + Hostinger)" section.
 
 export const APP_BASE_URL = (
   process.env.APP_BASE_URL ?? "http://localhost:3000"

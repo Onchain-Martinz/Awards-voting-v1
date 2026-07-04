@@ -108,17 +108,33 @@ export function VoteForm({
         </div>
       )}
 
-      <SubmitButton
-        pendingText="Starting payment…"
-        className="w-full"
-      >
-        {redirecting
-          ? "Redirecting…"
-          : `Proceed to pay ${formatMoney(amount)}`}
-      </SubmitButton>
+      <div className="space-y-2">
+        <SubmitButton
+          name="paymentMethod"
+          value="banktransfer"
+          pendingText="Starting bank transfer…"
+          className="w-full"
+        >
+          {redirecting
+            ? "Redirecting…"
+            : `Pay with bank transfer · ${formatMoney(amount)}`}
+        </SubmitButton>
+
+        <SubmitButton
+          name="paymentMethod"
+          value="card"
+          variant="ghost"
+          pendingText="Please wait…"
+          className="w-full"
+        >
+          Pay with card instead
+        </SubmitButton>
+      </div>
 
       <p className="text-center text-xs text-slate-400">
-        You'll be redirected to Flutterwave to complete your payment securely.
+        Bank transfer is fastest — you'll get account details to send to. You can
+        also pay by card. Your vote is counted once payment is confirmed, securely
+        via Flutterwave.
       </p>
     </form>
   );

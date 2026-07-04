@@ -10,7 +10,10 @@
     "prisma:generate": "prisma generate",
     "db:push": "dotenv -e .env.local -- prisma db push",
     "db:migrate": "dotenv -e .env.local -- prisma migrate dev",
+    "db:deploy": "dotenv -e .env.local -- prisma migrate deploy",
     "db:seed": "dotenv -e .env.local -- tsx prisma/seed.ts",
+    "db:init": "npm run db:deploy && npm run db:seed",
+    "db:status": "dotenv -e .env.local -- prisma migrate status",
     "typecheck": "tsc --noEmit"
   },
   "prisma": {

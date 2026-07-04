@@ -1,0 +1,1173 @@
+PRODUCT REQUIREMENTS DOCUMENT (IMPLEMENTATION PRD)
+==================================================
+
+PROJECT NAME
+------------
+Psychology Excellence Awards Voting MVP
+
+INTERNAL CODENAME
+-----------------
+AwardsVote MVP
+
+OWNER
+-----
+Martinz
+
+VERSION
+-------
+v1
+
+PRIMARY GOAL
+------------
+Build a simple paid voting platform that allows faculty admins to:
+- set up award categories
+- add/edit candidates
+- configure what voter information is collected
+- collect paid votes automatically
+- view leaderboard/results
+
+...without needing Martinz every hour to make edits.
+
+This system must be small, practical, and deployable without introducing new paid backend services beyond the base hosting/database/payment setup already required for the app to run.
+
+
+======================================================================
+1. PRODUCT SUMMARY
+======================================================================
+
+AwardsVote MVP is a configurable paid voting platform for a faculty awards event.
+
+It is NOT a full election SaaS platform.
+It is NOT a generic no-code event builder.
+It is NOT a multi-tenant voting product.
+
+It is a focused system for one faculty awards event where admins can manage categories, candidates, voter form settings, and paid votes through an admin dashboard.
+
+The public should be able to:
+- browse categories
+- view candidates
+- select a candidate
+- enter vote quantity
+- pay for votes
+- see confirmation
+- view leaderboard/results if enabled
+
+The admin should be able to:
+- configure the event
+- create/edit categories
+- add/edit candidates
+- configure voter fields
+- open/close voting
+- see vote transactions and standings
+
+
+======================================================================
+2. PRODUCT GOAL
+======================================================================
+
+Enable faculty admins to set up candidates and collect paid votes without needing Martinz every hour.
+
+The MVP succeeds if Martinz can hand the system over to the faculty admin and the admin can:
+- create categories
+- add candidates
+- update candidate info/photos
+- configure required voter details
+- open or close voting
+- see results and transactions
+
+...without code changes.
+
+
+======================================================================
+3. HARD PRODUCT CONSTRAINTS
+======================================================================
+
+3.1 NO NEW PAID BACKEND SERVICES
+--------------------------------
+This MVP must be built without introducing additional recurring third-party backend tooling such as:
+- Firebase
+- Supabase paid plans
+- Clerk/Auth0
+- Pusher/Ably
+- Sanity/Contentful
+- external queue services
+- external form builders
+- external CMS systems
+
+Allowed core infrastructure:
+- the app hosting
+- one database
+- Flutterwave for payments
+
+Everything else should be built inside the app itself.
+
+3.2 SINGLE APP ARCHITECTURE
+---------------------------
+The system should run as one full-stack app containing:
+- public website
+- admin dashboard
+- server-side vote/payment logic
+- Flutterwave callback/webhook handling
+
+3.3 SMALL SCOPE ONLY
+--------------------
+This is not a future-proof enterprise election platform.
+Any feature that pushes it in that direction should be rejected for MVP.
+
+3.4 NO TRUE REAL-TIME REQUIREMENT
+---------------------------------
+Leaderboard can update on page refresh/load.
+No websocket or live push architecture is required for v1.
+
+
+======================================================================
+4. PRIMARY PROBLEM STATEMENT
+======================================================================
+
+The faculty wants a voting website, but if the system is rigid:
+- admins will need the developer to add or edit categories
+- admins will need the developer to upload candidates
+- admins will need the developer to change voter form fields
+- every event tweak becomes Martinz’s job
+
+The real problem is not just “build a voting page.”
+The real problem is:
+
+How do we build a paid voting system that faculty admins can actually operate themselves?
+
+
+======================================================================
+5. USERS
+======================================================================
+
+5.1 ADMIN
+---------
+The faculty/staff/admin user managing the awards event.
+
+Admin capabilities:
+- edit event settings
+- create/edit/delete categories
+- create/edit/delete candidates
+- configure voter fields
+- open/close voting
+- view transactions
+- view leaderboard/results
+
+5.2 PUBLIC VOTER
+----------------
+A student or public user who wants to vote for a candidate by paying.
+
+Public capabilities:
+- browse categories
+- view candidates
+- choose a candidate
+- enter vote quantity
+- fill voter details
+- pay for votes
+- see confirmation
+- view leaderboard/results if enabled
+
+
+======================================================================
+6. MVP SCOPE
+======================================================================
+
+6.1 IN SCOPE
+------------
+PUBLIC:
+- homepage
+- categories page
+- category detail page
+- candidate vote page
+- payment success page
+- leaderboard/results page
+
+ADMIN:
+- admin login
+- dashboard home
+- event settings page
+- category management
+- candidate management
+- voter form field settings
+- transactions page
+- results page
+
+CORE LOGIC:
+- configurable vote price
+- pending vote transaction creation
+- Flutterwave payment initialization
+- Flutterwave payment verification
+- automatic vote credit after successful payment
+- rankings by category
+
+6.2 OUT OF SCOPE
+----------------
+The following are explicitly excluded from MVP:
+- multi-organization / multi-faculty platform support
+- candidate self-registration
+- voter user accounts
+- custom drag-and-drop form builder
+- multiple admin roles and permissions
+- websocket live leaderboard
+- coupon/promo systems
+- refunds workflow
+- advanced fraud detection
+- SMS/email notifications
+- downloadable reports/certificates
+- bulk CSV import/export
+- analytics dashboards beyond simple summaries
+- offline/manual payment approval flow
+
+
+======================================================================
+7. PRODUCT STRUCTURE
+======================================================================
+
+The product consists of one active awards event.
+
+That event contains:
+- event settings
+- multiple categories
+- multiple candidates under each category
+- voter field configuration
+- vote transactions
+- leaderboard standings
+
+The UI should behave as though there is one active event, even if the schema contains an Event table.
+
+
+======================================================================
+8. INFORMATION ARCHITECTURE
+======================================================================
+
+8.1 PUBLIC ROUTES
+-----------------
+/
+Homepage
+
+/categories
+List of all categories
+
+/category/[slug]
+Candidates inside a category
+
+/vote/[candidateId]
+Vote page for a candidate
+
+/payment/success?reference=...
+Payment success confirmation
+
+/leaderboard
+Public standings/results page
+
+
+8.2 ADMIN ROUTES
+----------------
+/admin/login
+Admin login
+
+/admin
+Dashboard home
+
+/admin/event
+Event settings
+
+/admin/categories
+Manage categories
+
+/admin/candidates
+Manage candidates
+
+/admin/form-fields
+Configure voter fields
+
+/admin/transactions
+View vote/payment records
+
+/admin/results
+View standings/results
+
+
+======================================================================
+9. PUBLIC EXPERIENCE REQUIREMENTS
+======================================================================
+
+9.1 HOMEPAGE
+------------
+Purpose:
+Introduce the event and guide users into voting.
+
+Must display:
+- event title
+- event subtitle/tagline (optional)
+- event description (optional)
+- event banner/hero image (optional)
+- voting status badge:
+  - Draft
+  - Live
+  - Closed
+- vote pricing info, e.g. "₦100 = 1 vote"
+- category list or category preview cards
+- CTA to start voting
+- optional leaderboard preview if enabled
+
+Actions:
+- click a category
+- navigate to categories page or category detail page
+
+
+9.2 CATEGORIES PAGE
+-------------------
+Purpose:
+Show all award categories.
+
+Must display for each category:
+- category name
+- category description (optional)
+- number of candidates (optional)
+- button/link to view candidates
+
+Actions:
+- open category detail page
+
+
+9.3 CATEGORY DETAIL PAGE
+------------------------
+Purpose:
+Show candidates in a category.
+
+Must display:
+- category name
+- category description (optional)
+- list/grid of candidate cards
+
+Each candidate card should show:
+- photo
+- full name
+- level (optional)
+- programme/department (optional)
+- short bio/tagline (optional)
+- vote button
+
+Optional:
+- public vote count if leaderboard is visible
+- rank if leaderboard is visible
+
+
+9.4 CANDIDATE VOTE PAGE
+-----------------------
+Purpose:
+Allow a voter to vote for one candidate.
+
+Must display:
+- candidate photo
+- candidate full name
+- category name
+- level (optional)
+- programme/department (optional)
+- bio (optional)
+
+Vote form must include:
+- vote quantity input
+- vote price display
+- total amount display
+
+Vote calculation:
+amount = voteCount × votePrice
+
+Example:
+votePrice = 100
+5 votes = 500
+20 votes = 2000
+
+Voter details form:
+The form fields displayed here must be controlled by admin configuration.
+
+Supported configurable field keys:
+- fullName
+- phone
+- email
+- department
+- level
+- matricNumber
+
+Each field can be:
+- hidden
+- optional
+- required
+
+Validation rules:
+- event must be LIVE
+- candidate must exist and be active
+- voteCount must be >= 1
+- all required visible fields must be provided
+- total amount must be > 0
+
+Primary action:
+- Proceed to pay
+
+
+9.5 PAYMENT SUCCESS PAGE
+------------------------
+Purpose:
+Confirm successful payment and vote credit.
+
+Must display:
+- success message
+- candidate voted for
+- category
+- vote count purchased
+- amount paid
+- transaction reference
+- payment date/time if available
+
+Actions:
+- vote again
+- view leaderboard
+- return home
+
+
+9.6 LEADERBOARD / RESULTS PAGE
+------------------------------
+Purpose:
+Show rankings by category.
+
+MVP behavior:
+- this is NOT true real-time websocket ranking
+- data updates when the page is loaded/refreshed
+
+Visibility logic:
+- if showLeaderboardDuringVoting = true and event is LIVE, show current standings
+- if showResultsAfterClose = true and event is CLOSED, show final results
+- otherwise show an appropriate message
+
+For each category, show:
+- category name
+- candidate list ordered by totalVotes descending
+
+Each leaderboard row/card should show:
+- rank
+- candidate photo
+- candidate name
+- level/programme if available
+- total votes
+
+
+======================================================================
+10. ADMIN EXPERIENCE REQUIREMENTS
+======================================================================
+
+10.1 ADMIN AUTHENTICATION
+-------------------------
+Route:
+- /admin/login
+
+MVP requirement:
+Single-admin authentication is enough.
+
+Behavior:
+- unauthenticated users trying to access admin routes are redirected to login
+- authenticated admin can access all admin pages
+
+
+10.2 ADMIN DASHBOARD HOME
+-------------------------
+Route:
+- /admin
+
+Purpose:
+Provide a quick overview of the event.
+
+Must display:
+- event status
+- total categories
+- total candidates
+- total votes
+- total revenue collected
+- total paid transactions
+- optional pending/failed transactions summary
+
+Quick actions:
+- edit event
+- add category
+- add candidate
+- open/close voting
+
+
+10.3 EVENT SETTINGS PAGE
+------------------------
+Route:
+- /admin/event
+
+Purpose:
+Allow admin to configure the event.
+
+Fields:
+- eventTitle
+- eventSubtitle (optional)
+- eventDescription (optional)
+- bannerImageUrl (optional)
+- votePrice
+- votingStatus:
+  - DRAFT
+  - LIVE
+  - CLOSED
+- showLeaderboardDuringVoting (boolean)
+- showResultsAfterClose (boolean)
+- startDate (optional)
+- endDate (optional)
+
+Validation:
+- eventTitle required
+- votePrice must be >= 1
+
+Behavior:
+- if status = CLOSED, no new public voting should be allowed
+- if status = DRAFT, public voting should not be allowed
+- if status = LIVE, voting can proceed
+
+
+10.4 CATEGORY MANAGEMENT
+------------------------
+Route:
+- /admin/categories
+
+Purpose:
+Allow admin to create and manage categories.
+
+Category fields:
+- name
+- slug
+- description (optional)
+- isActive
+- sortOrder (optional)
+
+Admin actions:
+- create category
+- edit category
+- delete or archive category
+- reorder categories (optional, simple sort order is enough)
+
+Validation:
+- name required
+- slug required
+- slug unique within the event
+
+
+10.5 CANDIDATE MANAGEMENT
+-------------------------
+Route:
+- /admin/candidates
+
+Purpose:
+Allow admin to create and manage candidates.
+
+Candidate fields:
+- categoryId
+- fullName
+- photoUrl (optional)
+- level (optional)
+- programme (optional)
+- bio (optional)
+- isActive
+
+Admin actions:
+- add candidate
+- edit candidate
+- delete/archive candidate
+- filter candidates by category
+
+Validation:
+- fullName required
+- categoryId required
+
+
+10.6 VOTER FORM FIELD SETTINGS
+------------------------------
+Route:
+- /admin/form-fields
+
+Purpose:
+Allow admin to control what voter information is collected during voting.
+
+Supported field keys:
+- fullName
+- phone
+- email
+- department
+- level
+- matricNumber
+
+For each field, admin can set:
+- isVisible
+- isRequired
+
+Rules:
+- if isVisible = false, the field does not appear publicly
+- if isVisible = true and isRequired = true, voter must fill it
+- if isVisible = true and isRequired = false, voter may leave it empty
+
+IMPORTANT MVP GUARDRAIL:
+This is a fixed configurable field list.
+This is NOT a custom form builder.
+Admins cannot create arbitrary new field types in v1.
+
+
+10.7 TRANSACTIONS PAGE
+----------------------
+Route:
+- /admin/transactions
+
+Purpose:
+Allow admin to inspect vote/payment records.
+
+Each transaction row should display:
+- createdAt
+- paymentReference
+- paymentStatus
+- voter full name (if collected)
+- voter phone/email (if collected)
+- candidate name
+- category name
+- voteCount
+- amountPaid
+- paidAt
+
+Useful filters:
+- category
+- candidate
+- payment status
+
+MVP actions:
+- view transaction details if needed
+- no manual refund workflow
+- no manual vote adjustment UI unless absolutely necessary
+
+
+10.8 RESULTS PAGE (ADMIN)
+-------------------------
+Route:
+- /admin/results
+
+Purpose:
+Allow admin to view standings internally.
+
+For each category show:
+- category name
+- candidate ranking ordered by totalVotes descending
+- vote totals per candidate
+
+Optional summary metrics:
+- total votes in category
+- total revenue estimate
+
+
+======================================================================
+11. BUSINESS RULES
+======================================================================
+
+11.1 VOTE PRICING
+-----------------
+Each event has one votePrice.
+
+Formula:
+amountPaid = voteCount × votePrice
+
+Example:
+votePrice = 100
+10 votes = 1000
+
+
+11.2 VOTES ONLY COUNT AFTER VERIFIED PAYMENT
+--------------------------------------------
+Votes must only be credited when the payment has been successfully verified.
+
+Creating a pending transaction is not enough.
+A successful Flutterwave verification is required before votes are added.
+
+
+11.3 MULTIPLE VOTES ARE ALLOWED
+-------------------------------
+A voter may vote more than once.
+A voter may vote for the same candidate multiple times.
+A voter may vote for different candidates.
+
+There is no “one person one vote” restriction in this MVP.
+
+
+11.4 VOTING STATUS CONTROLS PUBLIC ACCESS
+-----------------------------------------
+If event status is:
+- DRAFT -> public cannot vote
+- LIVE -> public can vote
+- CLOSED -> public cannot initiate new votes
+
+If voting is not open, the vote page should display a clear message.
+
+
+11.5 ONLY ONE ACTIVE EVENT IN THE UI
+------------------------------------
+The database can have an Event table, but the product UI should assume a single active event for MVP simplicity.
+
+
+======================================================================
+12. TECHNICAL ARCHITECTURE
+======================================================================
+
+12.1 STACK
+----------
+Recommended implementation stack:
+- Next.js
+- Prisma
+- Postgres
+- Flutterwave
+- simple admin auth inside the app
+
+12.2 ARCHITECTURE SHAPE
+-----------------------
+Single full-stack app containing:
+- public pages
+- admin dashboard
+- route handlers / server actions
+- Flutterwave initialization endpoint
+- Flutterwave verification webhook/callback endpoint
+
+12.3 NO EXTRA BACKEND SERVICES
+------------------------------
+Do not add:
+- realtime services
+- third-party auth SaaS
+- CMS
+- external queues
+- paid form builders
+- external analytics dependency that affects core product flow
+
+12.4 IMAGE HANDLING
+-------------------
+Keep image handling simple.
+
+For MVP, acceptable approaches:
+- store image URLs if uploads are handled elsewhere
+OR
+- use a basic upload flow that fits your current stack without introducing a new paid service
+
+Do NOT build a full media management system.
+
+
+======================================================================
+13. DATABASE / DATA MODEL
+======================================================================
+
+13.1 ADMIN USER
+---------------
+AdminUser
+- id
+- name
+- email
+- passwordHash
+- createdAt
+- updatedAt
+
+
+13.2 EVENT
+----------
+Event
+- id
+- title
+- subtitle (optional)
+- description (optional)
+- bannerImageUrl (optional)
+- votePrice
+- status ("DRAFT" | "LIVE" | "CLOSED")
+- showLeaderboardDuringVoting (boolean)
+- showResultsAfterClose (boolean)
+- startAt (optional)
+- endAt (optional)
+- createdAt
+- updatedAt
+
+
+13.3 CATEGORY
+-------------
+Category
+- id
+- eventId
+- name
+- slug
+- description (optional)
+- isActive
+- sortOrder (optional)
+- createdAt
+- updatedAt
+
+
+13.4 CANDIDATE
+--------------
+Candidate
+- id
+- eventId
+- categoryId
+- fullName
+- photoUrl (optional)
+- level (optional)
+- programme (optional)
+- bio (optional)
+- isActive
+- totalVotes (integer, default 0)
+- createdAt
+- updatedAt
+
+
+13.5 FORM FIELD CONFIG
+----------------------
+FormFieldConfig
+- id
+- eventId
+- fieldKey
+  allowed values:
+  - fullName
+  - phone
+  - email
+  - department
+  - level
+  - matricNumber
+- isVisible
+- isRequired
+- createdAt
+- updatedAt
+
+
+13.6 VOTE TRANSACTION
+---------------------
+VoteTransaction
+- id
+- eventId
+- categoryId
+- candidateId
+
+Voter fields:
+- voterFullName (optional)
+- voterPhone (optional)
+- voterEmail (optional)
+- voterDepartment (optional)
+- voterLevel (optional)
+- voterMatricNumber (optional)
+
+Payment/vote fields:
+- voteCount
+- votePrice
+- amountPaid
+- paymentProvider ("FLUTTERWAVE")
+- paymentReference
+- paymentStatus ("PENDING" | "PAID" | "FAILED")
+- paidAt (optional)
+
+Timestamps:
+- createdAt
+- updatedAt
+
+
+======================================================================
+14. BACKEND / API REQUIREMENTS
+======================================================================
+
+14.1 ADMIN AUTH
+---------------
+Needed functionality:
+- admin login
+- admin logout
+- get current admin session
+
+
+14.2 EVENT MANAGEMENT
+---------------------
+Needed functionality:
+- get active event
+- update active event
+
+
+14.3 CATEGORY CRUD
+------------------
+Needed functionality:
+- list categories
+- create category
+- update category
+- delete/archive category
+
+
+14.4 CANDIDATE CRUD
+-------------------
+Needed functionality:
+- list candidates
+- create candidate
+- update candidate
+- delete/archive candidate
+
+
+14.5 FORM FIELD CONFIG MANAGEMENT
+---------------------------------
+Needed functionality:
+- fetch form field config
+- update form field config
+
+
+14.6 PUBLIC VOTE INITIALIZATION
+-------------------------------
+Input:
+- candidateId
+- voteCount
+- voter fields based on current form config
+
+Flow:
+1. validate event exists and status = LIVE
+2. validate candidate exists and is active
+3. validate voteCount >= 1
+4. validate required voter fields
+5. calculate amountPaid = voteCount × votePrice
+6. create VoteTransaction with paymentStatus = PENDING
+7. initialize Flutterwave payment using transaction reference
+8. return payment link / checkout payload
+
+
+14.7 PAYMENT VERIFICATION
+-------------------------
+This is the most important backend flow.
+
+Input:
+- Flutterwave callback or webhook payload
+
+Verification flow:
+1. find VoteTransaction by paymentReference
+2. verify payment with Flutterwave
+3. ensure transaction has not already been marked PAID
+4. ensure verified amount matches expected amount
+5. mark transaction as PAID
+6. set paidAt timestamp
+7. increment candidate.totalVotes by voteCount
+8. persist all updates safely
+
+IMPORTANT:
+This flow must be idempotent.
+If the same callback/webhook is received twice, votes must not be credited twice.
+
+
+14.8 LEADERBOARD QUERY
+----------------------
+Needed functionality:
+- fetch standings per category
+- sort candidates by totalVotes descending
+- return category + ranked candidates
+
+
+======================================================================
+15. PAYMENT FLOW
+======================================================================
+
+15.1 PUBLIC PAYMENT FLOW
+------------------------
+1. voter opens candidate vote page
+2. voter enters vote count
+3. voter fills required voter fields
+4. voter clicks proceed to pay
+5. system creates pending VoteTransaction
+6. system initializes Flutterwave payment
+7. voter completes payment
+8. Flutterwave redirects / notifies backend
+9. backend verifies transaction
+10. if valid:
+    - transaction becomes PAID
+    - votes are credited to candidate
+11. voter lands on success page
+
+
+15.2 FAILURE CASES
+------------------
+If payment fails or verification fails:
+- transaction remains FAILED or PENDING depending on the failure mode
+- votes are not credited
+- voter can retry with a new attempt if desired
+
+
+======================================================================
+16. UI STATES / EDGE CASES
+======================================================================
+
+16.1 NO CATEGORIES
+------------------
+Public:
+Show "Voting categories will appear here soon."
+
+Admin:
+Show a clear prompt to create the first category.
+
+
+16.2 CATEGORY HAS NO CANDIDATES
+-------------------------------
+Public:
+Show "No candidates have been added to this category yet."
+
+Admin:
+Show an "Add candidate" CTA.
+
+
+16.3 VOTING CLOSED
+------------------
+Public vote page should show:
+"Voting for this event is currently closed."
+
+Proceed-to-pay action must be disabled.
+
+
+16.4 PAYMENT FAILED
+-------------------
+Show a failure/incomplete payment state with:
+- failure message
+- retry option
+- candidate context if possible
+
+
+16.5 INACTIVE CANDIDATE
+-----------------------
+Inactive candidates should not be publicly votable.
+
+
+16.6 LEADERBOARD HIDDEN
+-----------------------
+If leaderboard visibility is disabled:
+- hide standings
+OR
+- show "Results will be available later."
+
+
+======================================================================
+17. ACCEPTANCE CRITERIA
+======================================================================
+
+The MVP is considered complete if all of the following are true:
+
+EVENT SETUP
+-----------
+- admin can create/update event details
+- admin can set vote price
+- admin can open/close voting
+- public pages reflect event status correctly
+
+CATEGORY MANAGEMENT
+-------------------
+- admin can create/edit/delete categories
+- categories appear publicly
+
+CANDIDATE MANAGEMENT
+--------------------
+- admin can create/edit/delete candidates
+- candidates appear under the correct category publicly
+
+FORM CONFIGURATION
+------------------
+- admin can configure voter fields as hidden/optional/required
+- public vote form reflects those settings correctly
+
+VOTING FLOW
+-----------
+- voter can select candidate and enter vote quantity
+- voter can fill required details
+- pending transaction is created before payment
+- successful payment verification credits votes automatically
+- failed/incomplete payments do not credit votes
+
+RESULTS
+-------
+- public leaderboard can display standings if enabled
+- admin can view standings internally
+- admin can view transactions and payment records
+
+SELF-SERVE ADMIN GOAL
+---------------------
+- admin can add candidates/categories without developer help
+- admin can update voter field requirements without developer help
+- admin can manage event status without developer help
+
+
+======================================================================
+18. BUILD ORDER
+======================================================================
+
+PHASE 1: DATA + ADMIN FOUNDATION
+--------------------------------
+1. create Prisma schema / DB models
+2. implement admin auth
+3. build event settings page
+4. build category CRUD
+5. build candidate CRUD
+6. build form field config page
+
+PHASE 2: PUBLIC VOTING FLOW
+---------------------------
+7. build homepage
+8. build categories page
+9. build category detail page
+10. build candidate vote page
+11. implement vote count + amount calculation
+
+PHASE 3: PAYMENT LOGIC
+----------------------
+12. create pending VoteTransaction flow
+13. integrate Flutterwave payment initialization
+14. implement payment verification callback/webhook
+15. credit votes safely after verification
+
+PHASE 4: RESULTS + ADMIN REPORTING
+----------------------------------
+16. build public leaderboard page
+17. build admin transactions page
+18. build admin results page
+
+PHASE 5: POLISH
+---------------
+19. empty states
+20. validation messages
+21. image upload cleanup / image handling improvements
+22. small admin UX improvements
+
+
+======================================================================
+19. NON-NEGOTIABLE MVP GUARDRAILS
+======================================================================
+
+GUARDRAIL 1
+-----------
+Do not build a generic custom form builder.
+Only build a fixed configurable field system.
+
+GUARDRAIL 2
+-----------
+Do not build websocket/live streaming leaderboard infrastructure.
+
+GUARDRAIL 3
+-----------
+Do not add multi-event complexity to the UI.
+
+GUARDRAIL 4
+-----------
+Do not introduce new third-party paid backend tooling unless it is absolutely required for the core flow.
+
+GUARDRAIL 5
+-----------
+Do not keep accepting “small extra features” that push this into a full election platform.
+
+
+======================================================================
+20. FINAL SUCCESS DEFINITION
+======================================================================
+
+This MVP is successful if the faculty admin can do the following without needing Martinz every hour:
+
+- create/edit award categories
+- add/edit/delete candidates
+- upload/update candidate information
+- control what voter details are collected
+- open or close voting
+- collect paid votes automatically through Flutterwave
+- view standings and transaction records
+
+If the system achieves that, then it has solved the real operational problem.

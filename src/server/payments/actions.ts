@@ -42,6 +42,11 @@ export async function initializeVoteAction(
   }
   const { candidateId, voteCount } = parsed.data;
 
+  // Bank-transfer-first: the primary CTA sends "banktransfer"; the secondary
+  // card CTA sends "card". Anything else defaults to bank transfer.
+  const paymentOptions =
+    formData.get("paymentMethod") === "card" ? "card" : "banktransfer";
+
   // 2) Candidate must exist, be active, and belong to an active category.
   const candidate = await getVotableCandidate(candidateId);
   if (!candidate) {
@@ -108,6 +113,7 @@ export async function initializeVoteAction(
       },
       title: event.title,
       description: `${voteCount} vote(s) for ${candidate.fullName}`,
+      paymentOptions,
     });
 
     return { ok: true, redirectUrl: link };

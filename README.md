@@ -43,27 +43,26 @@ prisma/              # schema.prisma, migrations, seed.ts
    npm install
    ```
 
-2. **Configure environment** — copy the example and fill it in:
+2. **Configure environment** — copy the example into `.env.local` and fill it in
+   (the app and the Prisma scripts both read `.env.local`):
    ```bash
-   cp .env.example .env
+   cp .env.example .env.local
    ```
-   Required now: `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
-   Required to accept payments: `FLW_PUBLIC_KEY`, `FLW_SECRET_KEY`, `FLW_SECRET_HASH`,
-   `APP_BASE_URL`. Generate a session secret with `openssl rand -hex 32`.
+   Required now: `DATABASE_URL` (pooled), `DIRECT_URL` (direct — for migrations),
+   `SESSION_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Required to accept payments:
+   `FLW_PUBLIC_KEY`, `FLW_SECRET_KEY`, `FLW_SECRET_HASH`, `APP_BASE_URL`. Generate a
+   session secret with `openssl rand -hex 32`. See **Database & deployment (Neon +
+   Hostinger)** below for the pooled-vs-direct URL split.
 
-3. **Create the database schema**
+3. **Create the schema + seed** (one command):
    ```bash
-   npm run db:migrate      # or: npx prisma migrate deploy (in production)
+   npm run db:init      # prisma migrate deploy + seed (idempotent)
    ```
+   Creates the tables, the admin user (from `ADMIN_*` env) and one active event
+   with default voter-field config. (To author a *new* migration during
+   development use `npm run db:migrate`.)
 
-4. **Seed the admin + event**
-   ```bash
-   npm run db:seed
-   ```
-   Creates the admin user (from `ADMIN_*` env) and one DRAFT event with default
-   voter-field config.
-
-5. **Run**
+4. **Run**
    ```bash
    npm run dev
    ```
@@ -81,6 +80,64 @@ prisma/              # schema.prisma, migrations, seed.ts
    - Set the **Secret hash** to the same value as `FLW_SECRET_HASH`.
 5. Set `APP_BASE_URL` to your real domain (used to build the payment redirect).
 
+## Database & deployment (Neon + Hostinger)
+
+This app runs on **Neon Postgres** with the app hosted on **Hostinger**. Neon
+gives you two connection strings for the same database:
+
+- **Pooled** URL — host contains `-pooler`. Used by the app at **runtime**
+  (`DATABASE_URL`). This is the only DB var Hostinger needs.
+- **Direct/unpooled** URL — the same URL **without** `-pooler`. Used by the
+  Prisma CLI for **migrations/seed** (`DIRECT_URL`). Migrations must not run
+  through the pooler.
+
+`prisma/schema.prisma` is wired for this:
+
+```prisma
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // pooled — app runtime
+  directUrl = env("DIRECT_URL")   // direct — migrations/seed (CLI only)
+}
+```
+
+### Key fact that makes this simple
+
+**Neon is reachable from anywhere**, so you never run migrations on Hostinger
+(whose shell doesn't expose `node`/`npm`/`npx`). You initialize the database
+**once from your laptop (or CI)** pointing at the same Neon DB, then Hostinger
+just serves the built app.
+
+### Initialize a fresh production database (run from your machine)
+
+With `DATABASE_URL` (pooled) **and** `DIRECT_URL` (direct) in your `.env.local`,
+pointing at the production Neon DB:
+
+```bash
+npm ci
+npm run db:init      # = prisma migrate deploy + seed (non-destructive, idempotent)
+```
+
+- `db:init` applies all committed migrations (`migrate deploy` — never resets or
+  drops data) and seeds the admin + one active event.
+- Re-running it is safe: `migrate deploy` skips already-applied migrations and the
+  seed upserts.
+- Check state anytime with `npm run db:status`.
+
+### Deploy to Hostinger (repeatable)
+
+1. **Set env vars on Hostinger** (runtime): `DATABASE_URL` (pooled),
+   `SESSION_SECRET`, `APP_BASE_URL=https://awards.apexnet.site`,
+   `UPLOADTHING_TOKEN`, `FLW_PUBLIC_KEY`, `FLW_SECRET_KEY`, `FLW_SECRET_HASH`.
+   (`DIRECT_URL` is **not** required on Hostinger.)
+2. **Initialize the DB once** from your machine: `npm run db:init` (above). Do
+   this whenever there are **new migrations** to apply, too.
+3. **Build + start** on Hostinger: `npm ci && npm run build && npm run start`.
+
+> The `build` script is intentionally **build-only** (`prisma generate && next
+> build`) — it does **not** touch the database, so a deploy can never migrate or
+> wipe data implicitly. Schema changes are applied deliberately via step 2.
+
 ## Payment integrity
 
 - A **PENDING** `VoteTransaction` is created before checkout; votes are never
@@ -94,10 +151,13 @@ prisma/              # schema.prisma, migrations, seed.ts
 | Script | Purpose |
 |---|---|
 | `npm run dev` | Start the dev server |
-| `npm run build` | `prisma generate` + production build |
-| `npm run db:migrate` | Create/apply a dev migration |
+| `npm run build` | `prisma generate` + production build (build-only, no DB) |
+| `npm run db:migrate` | Create/apply a dev migration (local authoring) |
+| `npm run db:deploy` | Apply committed migrations (`prisma migrate deploy`) — prod-safe |
+| `npm run db:seed` | Seed admin + event + form fields (idempotent) |
+| `npm run db:init` | `db:deploy` + `db:seed` — initialize a fresh DB |
+| `npm run db:status` | Show which migrations are applied |
 | `npm run db:push` | Push schema without a migration |
-| `npm run db:seed` | Seed admin + event + form fields |
 | `npm run typecheck` | `tsc --noEmit` |
 
 # Awardsvote-psychology
@@ -557,8 +617,11 @@ The report should be written clearly enough that a human can review the finished
 | Script | Purpose |
 |---|---|
 | `npm run dev` | Start the dev server |
-| `npm run build` | `prisma generate` + production build |
-| `npm run db:migrate` | Create/apply a dev migration |
+| `npm run build` | `prisma generate` + production build (build-only, no DB) |
+| `npm run db:migrate` | Create/apply a dev migration (local authoring) |
+| `npm run db:deploy` | Apply committed migrations (`prisma migrate deploy`) — prod-safe |
+| `npm run db:seed` | Seed admin + event + form fields (idempotent) |
+| `npm run db:init` | `db:deploy` + `db:seed` — initialize a fresh DB |
+| `npm run db:status` | Show which migrations are applied |
 | `npm run db:push` | Push schema without a migration |
-| `npm run db:seed` | Seed admin + event + form fields |
 | `npm run typecheck` | `tsc --noEmit` |
