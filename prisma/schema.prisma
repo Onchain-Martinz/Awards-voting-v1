@@ -156,6 +156,11 @@ model VoteTransaction {
   paymentProvider  PaymentProvider @default(FLUTTERWAVE)
   paymentReference String          @unique // our tx_ref; also idempotency key
   paymentStatus    PaymentStatus   @default(PENDING)
+  // Flutterwave's own transaction id, learned when verification/reconciliation
+  // succeeds. Stored as text (never used arithmetically) so large provider ids
+  // are safe and JSON responses never hit BigInt serialization. Nullable: a row
+  // may exist before we've ever verified it with Flutterwave.
+  providerTransactionId String?
   paidAt           DateTime?
 
   createdAt DateTime @default(now())
@@ -170,4 +175,23 @@ model VoteTransaction {
   @@index([candidateId])
   @@index([categoryId])
   @@index([paymentStatus])
+}
+
+// Operational audit trail of inbound Flutterwave webhook deliveries. Stores ONLY
+// safe metadata — NEVER the secret hash, customer PII or the full payload — so an
+// admin can answer "did Flutterwave hit us, with what reference, and what did we
+// do?" when a voter says "I paid but it didn't count". Written by the webhook
+// route; read-only in the admin UI. See WebhookOutcome in server/payments/webhook-log.ts.
+model PaymentWebhookEvent {
+  id                    String          @id @default(cuid())
+  createdAt             DateTime        @default(now())
+  provider              PaymentProvider @default(FLUTTERWAVE)
+  txRef                 String? // our tx_ref from the payload, if present
+  providerTransactionId String? // Flutterwave's own id from the payload, if present
+  payloadStatus         String? // status/event seen in the payload (e.g. "successful")
+  outcome               String // what the route did with the delivery (WebhookOutcome)
+  note                  String? // short human-readable reason; no sensitive data
+
+  @@index([createdAt])
+  @@index([txRef])
 }

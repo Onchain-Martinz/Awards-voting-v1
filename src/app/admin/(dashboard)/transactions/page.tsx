@@ -7,6 +7,11 @@ import { listCandidates } from "@/server/candidates/queries";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Card, Select, EmptyState, Alert, buttonClasses } from "@/components/ui/primitives";
 import { PaymentStatusBadge } from "@/components/StatusBadge";
+import {
+  ManualReconcilePanel,
+  ReconcileButton,
+  StalePendingSweep,
+} from "@/components/admin/ReconcileControls";
 import { formatMoney, formatDateTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -69,11 +74,28 @@ export default async function AdminTransactionsPage({
         title="Transactions"
         description="Vote payments. Votes are credited only for PAID transactions."
         action={
-          <Link href={exportHref} className={buttonClasses("secondary")} prefetch={false}>
-            ⭳ Download PDF
-          </Link>
+          <div className="flex gap-2">
+            <Link
+              href="/admin/webhooks"
+              className={buttonClasses("secondary")}
+              prefetch={false}
+            >
+              Webhook log
+            </Link>
+            <Link href={exportHref} className={buttonClasses("secondary")} prefetch={false}>
+              ⭳ Download PDF
+            </Link>
+          </div>
         }
       />
+
+      {/* Self-heal sweep: re-verify stale PENDING rows through the existing safe
+          crediting path (async transfers whose webhook/callback was missed). */}
+      <StalePendingSweep />
+
+      {/* Operational tool: reconcile a debited-but-pending payment by reference
+          or Flutterwave transaction id (bank-receipt cases). Safe + idempotent. */}
+      <ManualReconcilePanel />
 
       {/* Archived-event history viewer — only appears once a reset has created
           archives. Read-only; it does not change the active/public event. */}
@@ -177,6 +199,11 @@ export default async function AdminTransactionsPage({
         </div>
       </form>
 
+      <p className="mb-4 text-xs text-slate-500">
+        “Unconfirmed” means an older pending payment attempt that may need
+        reconciliation. Many are simply abandoned payment attempts — not failures.
+      </p>
+
       {transactions.length === 0 ? (
         <EmptyState
           title="No transactions found"
@@ -188,7 +215,7 @@ export default async function AdminTransactionsPage({
             Swipe the table sideways to see all columns.
           </p>
           <Card className="overflow-x-auto p-0">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full min-w-[1000px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
                   <Th>Date</Th>
@@ -200,6 +227,7 @@ export default async function AdminTransactionsPage({
                   <Th className="text-right">Votes</Th>
                   <Th className="text-right">Amount</Th>
                   <Th>Paid at</Th>
+                  <Th>Action</Th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -210,13 +238,10 @@ export default async function AdminTransactionsPage({
                       <span className="font-mono text-xs">{t.paymentReference}</span>
                     </Td>
                     <Td>
-                      {isAbandonedPending(t.paymentStatus, t.createdAt) ? (
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-500">
-                          Incomplete
-                        </span>
-                      ) : (
-                        <PaymentStatusBadge status={t.paymentStatus} />
-                      )}
+                      <StatusCell
+                        status={t.paymentStatus}
+                        createdAt={t.createdAt}
+                      />
                     </Td>
                     <Td>
                       <div className="text-slate-900">{t.voterFullName ?? "—"}</div>
@@ -229,6 +254,15 @@ export default async function AdminTransactionsPage({
                     <Td className="text-right">{t.voteCount}</Td>
                     <Td className="text-right">{formatMoney(t.amountPaid)}</Td>
                     <Td>{formatDateTime(t.paidAt)}</Td>
+                    <Td>
+                      {/* Only pending rows can be reconciled; PAID/FAILED are
+                          terminal and never re-credited. */}
+                      {t.paymentStatus === "PENDING" ? (
+                        <ReconcileButton reference={t.paymentReference} />
+                      ) : (
+                        <span className="text-slate-300">—</span>
+                      )}
+                    </Td>
                   </tr>
                 ))}
               </tbody>
@@ -238,12 +272,43 @@ export default async function AdminTransactionsPage({
       )}
 
       <p className="mt-3 text-xs text-slate-400">
-        “Incomplete” = a checkout started over 30 minutes ago that was never
-        paid. Showing up to 200 most recent transactions; the PDF export includes
-        all of them.
+        <span className="font-semibold">PAID</span> = votes credited ·{" "}
+        <span className="font-semibold">FAILED</span> = Flutterwave declined ·{" "}
+        <span className="font-semibold">Awaiting payment</span> = a fresh checkout
+        (under 30 min) that may still complete ·{" "}
+        <span className="font-semibold">Unconfirmed</span> = an older pending
+        attempt that may need reconciliation — many are simply abandoned attempts.
+        Showing up to 200 most recent transactions; the PDF export includes all
+        of them.
       </p>
     </div>
   );
+}
+
+// Four operationally-distinct states from the three DB statuses: PAID, FAILED,
+// fresh PENDING ("Awaiting payment"), and stale PENDING ("Unconfirmed"). The
+// stale label is deliberately neutral grey — an older pending attempt is usually
+// just abandoned, not a failure (FAILED stays the only red state). Presentation
+// only; the underlying status + staleness logic are unchanged.
+function StatusCell({
+  status,
+  createdAt,
+}: {
+  status: PaymentStatus;
+  createdAt: Date;
+}) {
+  if (status === "PENDING") {
+    return isAbandonedPending(status, createdAt) ? (
+      <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">
+        Unconfirmed
+      </span>
+    ) : (
+      <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+        Awaiting payment
+      </span>
+    );
+  }
+  return <PaymentStatusBadge status={status} />;
 }
 
 function Th({
